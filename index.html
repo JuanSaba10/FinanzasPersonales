@@ -113,6 +113,13 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 .pill{font-size:11px;padding:3px 8px;border-radius:99px;background:var(--bg2);color:var(--muted);border:1px solid var(--line);font-weight:600}
 .pill.done{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
 .pill.pend{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
+.pill.late{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
+.tap{cursor:pointer}
+.tap:active{background:var(--bg2)}
+.chev{color:var(--muted);font-size:19px;line-height:1;padding-left:2px}
+.seg{display:flex;gap:4px;background:var(--bg2);border:1px solid var(--line);border-radius:13px;padding:4px;margin-top:12px}
+.seg button{flex:1;background:transparent;color:var(--muted);padding:10px;border-radius:10px;font-size:15px}
+.seg button.on{background:var(--accent);color:#fff}
 
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--tabbg);backdrop-filter:saturate(180%) blur(18px);
   -webkit-backdrop-filter:saturate(180%) blur(18px);border-top:1px solid var(--line);
@@ -183,7 +190,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 
   <!-- ============ FIJOS ============ -->
   <section id="v-fijos">
-    <div class="note">Los gastos fijos se descuentan del disponible mientras estén pendientes. Al marcarlos como pagados se registran automáticamente como egreso.</div>
+    <div class="note">Los gastos fijos se descuentan del disponible mientras estén pendientes. Al marcarlos como pagados se registran automáticamente como egreso.<br>Tocá uno para editarlo; los que ya pagaste hay que deshacerlos primero.</div>
     <h2>Gastos fijos del ciclo</h2>
     <div class="list" id="f-lista"></div>
     <div class="actions" style="grid-template-columns:1fr">
@@ -199,6 +206,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
       <button class="chip" data-filtro="egreso" onclick="setFiltro('egreso')">Egresos</button>
     </div>
     <div class="list" id="m-lista"></div>
+    <div class="hint" style="margin:10px 2px">Tocá un movimiento para editarlo, o el ✕ para borrarlo.</div>
   </section>
 
   <!-- ============ AJUSTES ============ -->
@@ -270,6 +278,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
     <div class="handle"></div>
     <button class="close" onclick="cerrar('sh-mov')">✕</button>
     <h3 id="sm-tit">Nuevo movimiento</h3>
+    <div class="seg" id="sm-seg" style="display:none">
+      <button data-t="ingreso" onclick="setTipoMov('ingreso')">Ingreso</button>
+      <button data-t="egreso" onclick="setTipoMov('egreso')">Egreso</button>
+    </div>
     <div class="hint" id="sm-hint"></div>
     <input id="sm-monto" class="money-in" inputmode="decimal" placeholder="0,00">
     <div class="chips" id="sm-cats"></div>
@@ -289,14 +301,14 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
   <div class="pane">
     <div class="handle"></div>
     <button class="close" onclick="cerrar('sh-fijo')">✕</button>
-    <h3>Gasto fijo</h3>
+    <h3 id="sf-tit">Nuevo gasto fijo</h3>
     <div class="hint">Alquiler, servicios, cuotas, suscripciones…</div>
     <label for="sf-nom">Nombre</label>
     <input id="sf-nom" placeholder="Ej: Alquiler">
-    <div class="two">
-      <div><label for="sf-monto">Monto</label><input id="sf-monto" inputmode="decimal" placeholder="0,00"></div>
-      <div><label for="sf-dia">Día de pago</label><input id="sf-dia" inputmode="numeric" placeholder="10"></div>
-    </div>
+    <label for="sf-monto">Monto</label>
+    <input id="sf-monto" inputmode="decimal" placeholder="0,00">
+    <label for="sf-vence">Fecha de vencimiento</label>
+    <input id="sf-vence" type="date">
     <div class="actions" style="grid-template-columns:1fr;margin-top:16px">
       <button onclick="guardarFijo()">Guardar</button>
     </div>
@@ -314,6 +326,20 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
     <textarea id="sr-txt" rows="7" style="margin-top:10px;font-size:12px" placeholder='{"config":…}'></textarea>
     <div class="actions" style="grid-template-columns:1fr;margin-top:14px">
       <button onclick="restaurar()">Restaurar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Sheet confirmación -->
+<div class="sheet" id="sh-conf">
+  <div class="bg" onclick="cerrar('sh-conf')"></div>
+  <div class="pane">
+    <div class="handle"></div>
+    <h3 id="sc-tit">¿Confirmás?</h3>
+    <div class="hint" id="sc-txt"></div>
+    <div class="two" style="margin-top:18px">
+      <button class="btn-ghost" onclick="cerrar('sh-conf')">Cancelar</button>
+      <button class="btn-out" id="sc-ok" onclick="confirmarAccion()">Borrar</button>
     </div>
   </div>
 </div>
@@ -345,6 +371,14 @@ db.config = Object.assign(base().config, guardado);
 db.movimientos = db.movimientos || []; db.fijos = db.fijos || [];
 /* Antes el ahorro salía de todo el dinero; ahora sale solo del sueldo. */
 if (guardado.vAhorro !== 2){ db.config.baseAhorro = 'sueldo'; db.config.vAhorro = 2; guardar(); }
+/* El día de pago pasó a ser una fecha completa. */
+if (db.fijos.some(f => f.vence === undefined)){
+  db.fijos.forEach(f => {
+    if (f.vence === undefined) f.vence = f.dia ? fechaDelCiclo(f.dia) : null;
+    delete f.dia;
+  });
+  guardar();
+}
 
 function guardar(){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){ toast('No se pudo guardar'); } }
 const save = guardar;
@@ -362,6 +396,11 @@ function fechaLarga(iso){
   const [y,m,d] = iso.split('-').map(Number);
   return new Date(y, m-1, d).toLocaleDateString('es-AR',{day:'numeric', month:'long'});
 }
+/* Formato breve para el listado: "5 sep". */
+function fechaBreve(iso){
+  const [y,m,d] = iso.split('-').map(Number);
+  return new Date(y, m-1, d).toLocaleDateString('es-AR',{day:'numeric', month:'short'}).replace('.','');
+}
 function fechaCorta(iso){
   const [y,m,d] = iso.split('-').map(Number);
   const f = new Date(y, m-1, d);
@@ -370,11 +409,37 @@ function fechaCorta(iso){
   if (iso === ay.toLocaleDateString('sv-SE')) return 'Ayer';
   return f.toLocaleDateString('es-AR',{weekday:'short', day:'numeric', month:'short'});
 }
+/* Mismo día del mes siguiente, sin pasarse de fin de mes (31 de enero -> 28/29 de febrero). */
+function sumarMes(iso){
+  const [y,m,d] = iso.split('-').map(Number);
+  const ultimo = new Date(y, m + 1, 0).getDate();
+  return new Date(y, m, Math.min(d, ultimo)).toLocaleDateString('sv-SE');
+}
+/* Convierte un día suelto (formato viejo) en una fecha dentro del ciclo en curso. */
+function fechaDelCiclo(dia){
+  const [y,m] = db.config.fechaPago.split('-').map(Number);
+  const ultimo = new Date(y, m, 0).getDate();
+  return new Date(y, m - 1, Math.min(dia, ultimo)).toLocaleDateString('sv-SE');
+}
 function diasHasta(iso){
   const [y,m,d] = iso.split('-').map(Number);
   const fin = new Date(y, m-1, d), hoy = new Date(); hoy.setHours(0,0,0,0);
   return Math.max(1, Math.ceil((fin - hoy) / 86400000) + 1);
 }
+let alConfirmar = null;
+function preguntar(titulo, texto, etiqueta, accion){
+  document.getElementById('sc-tit').textContent = titulo;
+  document.getElementById('sc-txt').textContent = texto;
+  document.getElementById('sc-ok').textContent = etiqueta;
+  alConfirmar = accion;
+  abrir('sh-conf');
+}
+function confirmarAccion(){
+  const accion = alConfirmar; alConfirmar = null;
+  cerrar('sh-conf');
+  if (accion) accion();
+}
+
 function toast(msg){
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('on');
@@ -431,14 +496,14 @@ function render(){
     ? `Si cobrás <b>${fmt(c.proxPago)}</b> el ${fechaLarga(c.fechaPago)} y pagás los fijos pendientes, arrancás el próximo ciclo con <b>${fmt(proy)}</b> (de los cuales ${fmt(r.ahorro)} ya son ahorro).`
     : `Cargá en Ajustes cuánto esperás cobrar el ${fechaLarga(c.fechaPago)} y te muestro con cuánto arrancás el próximo ciclo.`;
 
-  pintarMovs(document.getElementById('c-ultimos'), db.movimientos.slice().sort(ordFecha).slice(0,6), false);
-  pintarMovs(document.getElementById('m-lista'), db.movimientos.slice().sort(ordFecha).filter(m=>filtro==='todos'||m.tipo===filtro), true);
+  pintarMovs(document.getElementById('c-ultimos'), db.movimientos.slice().sort(ordFecha).slice(0,6), false, false);
+  pintarMovs(document.getElementById('m-lista'), db.movimientos.slice().sort(ordFecha).filter(m=>filtro==='todos'||m.tipo===filtro), true, true);
   pintarFijos();
 }
 
 const ordFecha = (a,b) => (b.fecha === a.fecha ? b.creado - a.creado : (b.fecha > a.fecha ? 1 : -1));
 
-function pintarMovs(cont, arr, conDias){
+function pintarMovs(cont, arr, conDias, editable){
   if (!arr.length){ cont.innerHTML = '<div class="empty">Todavía no hay movimientos.<br>Tocá ＋ Ingreso o － Egreso para empezar.</div>'; return; }
   let html = '', dia = null;
   for (const m of arr){
@@ -448,39 +513,43 @@ function pintarMovs(cont, arr, conDias){
       html += `<div class="day"><span>${fechaCorta(dia)}</span><span>${tot>0?'+':''}${fmtCorto(tot)}</span></div>`;
     }
     const inn = m.tipo === 'ingreso';
-    html += `<div class="row">
+    html += `<div class="row${editable?' tap':''}"${editable?` onclick="editarMov('${m.id}')"`:''}>
       <div class="ico">${inn ? '↓' : '↑'}</div>
       <div class="mid">
         <div class="t">${esc(m.categoria || (inn?'Ingreso':'Egreso'))}${m.nota ? ' · ' + esc(m.nota) : ''}</div>
         <div class="d">${conDias ? (inn?'Ingreso':'Egreso') : fechaCorta(m.fecha)}</div>
       </div>
       <div class="amt ${inn?'in':'out'}">${inn?'+':'−'}${fmt(m.monto).replace('-','')}</div>
-      <button class="x" onclick="borrarMov('${m.id}')" aria-label="Borrar">✕</button>
+      ${editable ? `<button class="x" onclick="event.stopPropagation();borrarMov('${m.id}')" aria-label="Borrar">✕</button>` : ''}
     </div>`;
   }
   cont.innerHTML = html;
 }
-
 function pintarFijos(){
   const cont = document.getElementById('f-lista');
   if (!db.fijos.length){ cont.innerHTML = '<div class="empty">Sin gastos fijos cargados.<br>Agregá alquiler, servicios o cuotas.</div>'; return; }
   const total = db.fijos.reduce((s,f)=>s+f.monto,0);
   const pend = db.fijos.filter(f=>f.pagadoCiclo !== db.config.fechaPago).reduce((s,f)=>s+f.monto,0);
-  const filas = db.fijos.slice().sort((a,b)=>(a.dia||99)-(b.dia||99)).map(f=>{
-    const pagado = f.pagadoCiclo === db.config.fechaPago;
-    return `<div class="frow">
-      <div class="ftop">
-        <span class="t">${esc(f.nombre)}</span>
-        <span class="amt">${fmt(f.monto)}</span>
-      </div>
-      <div class="fbot">
-        <span class="pill ${pagado?'done':'pend'}">${pagado?'✓ pagado':'pendiente'}</span>
-        <span class="d">${f.dia ? 'vence el día ' + f.dia : ''}</span>
-        <button class="btn-sm ${pagado?'btn-ghost':''}" onclick="togglePagado('${f.id}')">${pagado?'Deshacer':'Pagar'}</button>
-        <button class="x" onclick="borrarFijo('${f.id}')" aria-label="Borrar">✕</button>
-      </div>
-    </div>`;
-  }).join('');
+  const filas = db.fijos.slice()
+    .sort((a,b)=>(a.vence||'9999').localeCompare(b.vence||'9999'))
+    .map(f=>{
+      const pagado = f.pagadoCiclo === db.config.fechaPago;
+      const vencido = !pagado && f.vence && f.vence < hoyISO();
+      const estado = pagado ? ['done','✓ pagado'] : vencido ? ['late','vencido'] : ['pend','pendiente'];
+      return `<div class="frow${pagado?'':' tap'}" onclick="editarFijo('${f.id}')">
+        <div class="ftop">
+          <span class="t">${esc(f.nombre)}</span>
+          <span class="amt">${fmt(f.monto)}</span>
+          ${pagado ? '' : '<span class="chev">›</span>'}
+        </div>
+        <div class="fbot">
+          <span class="pill ${estado[0]}">${estado[1]}</span>
+          <span class="d">${f.vence ? 'vence ' + fechaBreve(f.vence) : ''}</span>
+          <button class="btn-sm ${pagado?'btn-ghost':''}" onclick="event.stopPropagation();togglePagado('${f.id}')">${pagado?'Deshacer':'Pagar'}</button>
+          <button class="x" onclick="event.stopPropagation();borrarFijo('${f.id}')" aria-label="Borrar">✕</button>
+        </div>
+      </div>`;
+    }).join('');
   cont.innerHTML = `<div class="total"><span>Total mensual</span><span>${fmt(total)}</span></div>
     <div class="total"><span>Pendiente de pago</span><span>${fmt(pend)}</span></div>${filas}`;
 }
@@ -511,27 +580,56 @@ const CATS = {
   ingreso:['Sueldo','Extra','Venta','Devolución','Otro'],
   egreso:['Comida','Transporte','Servicios','Salud','Hogar','Ocio','Otro']
 };
-let tipoActual = 'egreso', catActual = '';
+let tipoActual = 'egreso', catActual = '', movEditando = null;
 
 function abrirMov(tipo){
-  tipoActual = tipo; catActual = '';
+  movEditando = null; tipoActual = tipo; catActual = '';
   document.getElementById('sm-tit').textContent = tipo === 'ingreso' ? 'Registrar ingreso' : 'Registrar egreso';
-  pistaMov();
+  document.getElementById('sm-seg').style.display = 'none';
   document.getElementById('sm-monto').value = '';
   document.getElementById('sm-nota').value = '';
   document.getElementById('sm-fecha').value = hoyISO();
-  document.getElementById('sm-ok').className = tipo === 'ingreso' ? 'btn-in' : 'btn-out';
-  document.getElementById('sm-cats').innerHTML = CATS[tipo]
-    .map(c=>`<button class="chip" onclick="pickCat(this,'${c}')">${c}</button>`).join('');
+  pintarChips(); pistaMov();
+  document.getElementById('sm-ok').textContent = 'Guardar';
   abrir('sh-mov');
   setTimeout(()=>document.getElementById('sm-monto').focus(), 250);
 }
+
+function editarMov(id){
+  const m = db.movimientos.find(x=>x.id===id); if (!m) return;
+  if (m.fijoId) return toast('Viene de un gasto fijo: editalo en Fijos');
+  movEditando = m.id; tipoActual = m.tipo; catActual = m.categoria || '';
+  document.getElementById('sm-tit').textContent = 'Editar movimiento';
+  document.getElementById('sm-seg').style.display = 'flex';
+  document.getElementById('sm-monto').value = String(m.monto).replace('.', ',');
+  document.getElementById('sm-nota').value = m.nota || '';
+  document.getElementById('sm-fecha').value = m.fecha;
+  pintarChips(); pistaMov();
+  document.getElementById('sm-ok').textContent = 'Guardar cambios';
+  abrir('sh-mov');
+}
+
+/* Al editar se puede pasar de ingreso a egreso y al revés. */
+function setTipoMov(t){
+  if (tipoActual === t) return;
+  tipoActual = t; catActual = '';
+  pintarChips(); pistaMov();
+}
+
+function pintarChips(){
+  document.getElementById('sm-cats').innerHTML = CATS[tipoActual]
+    .map(c=>`<button class="chip${c===catActual?' on':''}" onclick="pickCat(this,'${c}')">${c}</button>`).join('');
+  document.querySelectorAll('#sm-seg button').forEach(b=>b.classList.toggle('on', b.dataset.t === tipoActual));
+  document.getElementById('sm-ok').className = tipoActual === 'ingreso' ? 'btn-in' : 'btn-out';
+}
+
 function pickCat(el, c){
   catActual = catActual === c ? '' : c;
   document.querySelectorAll('#sm-cats .chip').forEach(b=>b.classList.remove('on'));
   if (catActual) el.classList.add('on');
   pistaMov();
 }
+
 /* El ahorro solo se aparta cuando el ingreso es sueldo. */
 const ahorraCat = cat => tipoActual === 'ingreso'
   && (db.config.baseAhorro === 'sueldo' ? cat === 'Sueldo' : true);
@@ -543,45 +641,78 @@ function pistaMov(){
     ? `Se apartará el ${db.config.pctAhorro}% para ahorro.`
     : 'Se suma completo a tu disponible del mes.';
 }
+
 function guardarMov(){
   const monto = numLibre(document.getElementById('sm-monto').value);
   if (monto <= 0) return toast('Ingresá un monto válido');
   const cat = catActual;
-  db.movimientos.push({
-    id: uid(), tipo: tipoActual, monto,
-    categoria: cat, nota: document.getElementById('sm-nota').value.trim(),
-    fecha: document.getElementById('sm-fecha').value || hoyISO(), creado: Date.now()
-  });
-  save(); render(); cerrar('sh-mov');
+  const datos = {
+    tipo: tipoActual, monto, categoria: cat,
+    nota: document.getElementById('sm-nota').value.trim(),
+    fecha: document.getElementById('sm-fecha').value || hoyISO()
+  };
+  if (movEditando){
+    Object.assign(db.movimientos.find(x=>x.id===movEditando), datos);
+    guardar(); render(); cerrar('sh-mov'); toast('Movimiento actualizado');
+    return;
+  }
+  db.movimientos.push(Object.assign({ id: uid(), creado: Date.now() }, datos));
+  guardar(); render(); cerrar('sh-mov');
   toast(tipoActual === 'egreso' ? 'Egreso guardado'
     : ahorraCat(cat) ? `Ingreso guardado · ahorro ${fmt(monto * db.config.pctAhorro/100)}`
     : 'Ingreso guardado');
 }
+
 function borrarMov(id){
   const m = db.movimientos.find(x=>x.id===id); if (!m) return;
-  if (!confirm(`¿Borrar ${m.tipo} de ${fmt(m.monto)}?`)) return;
-  if (m.fijoId){ const f = db.fijos.find(x=>x.id===m.fijoId); if (f) f.pagadoCiclo = null; }
-  db.movimientos = db.movimientos.filter(x=>x.id!==id);
-  save(); render(); toast('Movimiento borrado');
+  preguntar('¿Borrar el movimiento?',
+    `${m.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'} de ${fmt(m.monto)}${m.nota ? ' · ' + m.nota : ''}.`,
+    'Borrar', () => {
+      if (m.fijoId){ const f = db.fijos.find(x=>x.id===m.fijoId); if (f) f.pagadoCiclo = null; }
+      db.movimientos = db.movimientos.filter(x=>x.id!==id);
+      guardar(); render(); toast('Movimiento borrado');
+    });
 }
 
 /* ---------- gastos fijos ---------- */
+let fijoEditando = null;
+
 function abrirFijo(){
+  fijoEditando = null;
+  document.getElementById('sf-tit').textContent = 'Nuevo gasto fijo';
   document.getElementById('sf-nom').value = '';
   document.getElementById('sf-monto').value = '';
-  document.getElementById('sf-dia').value = '';
+  document.getElementById('sf-vence').value = '';
   abrir('sh-fijo');
   setTimeout(()=>document.getElementById('sf-nom').focus(), 250);
 }
+
+function editarFijo(id){
+  const f = db.fijos.find(x=>x.id===id); if (!f) return;
+  if (f.pagadoCiclo === db.config.fechaPago) return toast('Deshacé el pago para poder editarlo');
+  fijoEditando = f.id;
+  document.getElementById('sf-tit').textContent = 'Editar gasto fijo';
+  document.getElementById('sf-nom').value = f.nombre;
+  document.getElementById('sf-monto').value = String(f.monto).replace('.', ',');
+  document.getElementById('sf-vence').value = f.vence || '';
+  abrir('sh-fijo');
+}
+
 function guardarFijo(){
   const nombre = document.getElementById('sf-nom').value.trim();
   const monto = numLibre(document.getElementById('sf-monto').value);
-  const dia = parseInt(document.getElementById('sf-dia').value, 10);
+  const vence = document.getElementById('sf-vence').value || null;
   if (!nombre) return toast('Poné un nombre');
   if (monto <= 0) return toast('Ingresá un monto válido');
-  db.fijos.push({ id: uid(), nombre, monto, dia: (dia>=1 && dia<=31) ? dia : null, pagadoCiclo: null });
-  save(); render(); cerrar('sh-fijo'); toast('Gasto fijo agregado');
+  if (fijoEditando){
+    Object.assign(db.fijos.find(x=>x.id===fijoEditando), { nombre, monto, vence });
+    guardar(); render(); cerrar('sh-fijo'); toast('Gasto fijo actualizado');
+    return;
+  }
+  db.fijos.push({ id: uid(), nombre, monto, vence, pagadoCiclo: null });
+  guardar(); render(); cerrar('sh-fijo'); toast('Gasto fijo agregado');
 }
+
 function togglePagado(id){
   const f = db.fijos.find(x=>x.id===id); if (!f) return;
   if (f.pagadoCiclo === db.config.fechaPago){
@@ -594,13 +725,17 @@ function togglePagado(id){
       nota:f.nombre, fecha:hoyISO(), creado:Date.now(), fijoId:f.id, ciclo:db.config.fechaPago });
     toast('Pagado y registrado como egreso');
   }
-  save(); render();
+  guardar(); render();
 }
+
 function borrarFijo(id){
   const f = db.fijos.find(x=>x.id===id); if (!f) return;
-  if (!confirm(`¿Borrar el gasto fijo "${f.nombre}"?`)) return;
-  db.fijos = db.fijos.filter(x=>x.id!==id);
-  save(); render(); toast('Gasto fijo borrado');
+  preguntar('¿Borrar el gasto fijo?',
+    `Se elimina "${f.nombre}" de ${fmt(f.monto)} y deja de descontarse del disponible. Los pagos que ya registraste quedan en tus movimientos.`,
+    'Borrar', () => {
+      db.fijos = db.fijos.filter(x=>x.id!==id);
+      guardar(); render(); toast('Gasto fijo borrado');
+    });
 }
 
 /* ---------- ajustes ---------- */
@@ -626,15 +761,22 @@ function guardarAjustes(){
 }
 function cerrarCiclo(){
   const c = db.config;
-  if (!confirm('¿Cerrar el ciclo? Se registra el pago como ingreso, se reinician los gastos fijos y la fecha pasa al mes siguiente.')) return;
-  if (c.proxPago > 0){
-    db.movimientos.push({ id: uid(), tipo:'ingreso', monto:c.proxPago, categoria:'Sueldo',
-      nota:'Pago del ciclo', fecha:hoyISO(), creado:Date.now() });
-  }
-  const [y,m] = c.fechaPago.split('-').map(Number);
-  c.fechaPago = new Date(y, m + 1, 0).toLocaleDateString('sv-SE'); // fin del mes siguiente
-  db.fijos.forEach(f=>f.pagadoCiclo = null);
-  save(); render(); tab('inicio'); toast('Nuevo ciclo iniciado');
+  preguntar('¿Cerrar el ciclo?',
+    `${c.proxPago > 0 ? `Se registra ${fmt(c.proxPago)} como ingreso de sueldo. ` : ''}` +
+    'Los gastos fijos vuelven a quedar pendientes, sus vencimientos pasan al mes siguiente y la fecha de cobro también.',
+    'Cerrar ciclo', () => {
+      if (c.proxPago > 0){
+        db.movimientos.push({ id: uid(), tipo:'ingreso', monto:c.proxPago, categoria:'Sueldo',
+          nota:'Pago del ciclo', fecha:hoyISO(), creado:Date.now() });
+      }
+      const [y,m] = c.fechaPago.split('-').map(Number);
+      c.fechaPago = new Date(y, m + 1, 0).toLocaleDateString('sv-SE'); // fin del mes siguiente
+      db.fijos.forEach(f=>{
+        f.pagadoCiclo = null;
+        if (f.vence) f.vence = sumarMes(f.vence);
+      });
+      guardar(); render(); tab('inicio'); toast('Nuevo ciclo iniciado');
+    });
 }
 function copiarDatos(){
   const txt = JSON.stringify(db);
@@ -656,9 +798,11 @@ function restaurar(){
   }catch(e){ toast('El texto no es un respaldo válido'); }
 }
 function borrarTodo(){
-  if (!confirm('¿Borrar TODOS los datos? Esta acción no se puede deshacer.')) return;
-  if (!confirm('Confirmá una vez más: se borran movimientos, gastos fijos y ajustes.')) return;
-  db = base(); save(); render(); cargarAjustes(); toast('Todo borrado');
+  preguntar('¿Borrar todos los datos?',
+    'Se borran los movimientos, los gastos fijos y los ajustes. No se puede deshacer.',
+    'Borrar todo', () => {
+      db = base(); guardar(); render(); cargarAjustes(); toast('Todo borrado');
+    });
 }
 
 document.addEventListener('keydown', e => {

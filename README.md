@@ -33,10 +33,16 @@ También se puede usar sin publicar nada, abriendo `index.html` directamente en 
 
 - **＋ Ingreso** cada vez que entra plata.
 - **－ Egreso** cada vez que gastás o retirás.
-- **Fijos**: cargá alquiler, servicios, cuotas. Mientras estén *pendientes* se descuentan
-  del disponible; al tocar **Pagar** se registran solos como egreso.
+- **Fijos**: cargá alquiler, servicios, cuotas con su **fecha de vencimiento**. Mientras
+  estén *pendientes* se descuentan del disponible; al tocar **Pagar** se registran solos
+  como egreso. Los vencidos se marcan en rojo.
+- **Editar y borrar**: tocá cualquier gasto fijo o movimiento del listado para modificar
+  todos sus campos; el **✕** lo elimina, siempre pidiendo confirmación. Un gasto fijo ya
+  pagado no se edita: primero hay que tocar *Deshacer*. En Inicio el listado es solo de
+  lectura.
 - Cuando cobrás, en Ajustes → **Cobré: cerrar ciclo**: suma el pago como ingreso,
-  reinicia los gastos fijos y mueve la fecha al mes siguiente.
+  vuelve a dejar pendientes los gastos fijos, corre sus vencimientos un mes y mueve
+  la fecha de cobro al mes siguiente.
 
 ## Cómo se calcula el disponible
 
