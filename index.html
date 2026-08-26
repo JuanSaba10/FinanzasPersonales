@@ -169,7 +169,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 
     <h2>Resumen del ciclo</h2>
     <div class="grid">
-      <div class="card"><span class="k">Ahorro reservado (<span id="c-pct">10</span>%)</span><div class="v ok" id="c-ahorro">—</div></div>
+      <div class="card"><span class="k" id="c-klabel">Ahorro reservado</span><div class="v ok" id="c-ahorro">—</div></div>
       <div class="card"><span class="k">Gastos fijos pendientes</span><div class="v warn" id="c-fijos">—</div></div>
       <div class="card"><span class="k">Ingresos registrados</span><div class="v ok" id="c-ing">—</div></div>
       <div class="card"><span class="k">Egresos registrados</span><div class="v bad" id="c-egr">—</div></div>
@@ -219,11 +219,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
       <div class="two">
         <input id="a-pct" inputmode="decimal" placeholder="10">
         <select id="a-base">
+          <option value="sueldo">solo sobre el sueldo</option>
+          <option value="ingresos">sobre todos los ingresos</option>
           <option value="todo">sobre saldo inicial + ingresos</option>
-          <option value="ingresos">solo sobre los ingresos</option>
         </select>
       </div>
-      <div class="hint">El ahorro se aparta del disponible: no aparece como dinero que puedas gastar.</div>
+      <div class="hint">El ahorro se aparta del disponible: no aparece como dinero que puedas gastar. Con la opción <b>solo sobre el sueldo</b>, un ingreso queda entero disponible salvo que lo cargues en la categoría <b>Sueldo</b>.</div>
     </div>
 
     <h2>Formato</h2>
@@ -333,16 +334,20 @@ function finDeMesSiguiente(){
 }
 
 const base = () => ({
-  config:{ saldoInicial:0, fechaPago:finDeMesSiguiente(), pctAhorro:10, baseAhorro:'todo', proxPago:0, moneda:'$' },
+  config:{ saldoInicial:0, fechaPago:finDeMesSiguiente(), pctAhorro:10, baseAhorro:'sueldo', proxPago:0, vAhorro:2, moneda:'$' },
   movimientos:[], fijos:[]
 });
 
 let db;
 try { db = JSON.parse(localStorage.getItem(KEY)) || base(); } catch(e){ db = base(); }
-db.config = Object.assign(base().config, db.config || {});
+const guardado = db.config || {};
+db.config = Object.assign(base().config, guardado);
 db.movimientos = db.movimientos || []; db.fijos = db.fijos || [];
+/* Antes el ahorro salía de todo el dinero; ahora sale solo del sueldo. */
+if (guardado.vAhorro !== 2){ db.config.baseAhorro = 'sueldo'; db.config.vAhorro = 2; guardar(); }
 
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){ toast('No se pudo guardar'); } }
+function guardar(){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){ toast('No se pudo guardar'); } }
+const save = guardar;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 
 /* ---------- utilidades ---------- */
@@ -382,12 +387,16 @@ function calc(){
   const ing = db.movimientos.filter(m=>m.tipo==='ingreso').reduce((s,m)=>s+m.monto,0);
   const egr = db.movimientos.filter(m=>m.tipo==='egreso').reduce((s,m)=>s+m.monto,0);
   const saldo = c.saldoInicial + ing - egr;
-  const baseA = c.baseAhorro === 'ingresos' ? ing : c.saldoInicial + ing;
+  const sueldo = db.movimientos
+    .filter(m=>m.tipo==='ingreso' && m.categoria==='Sueldo').reduce((s,m)=>s+m.monto,0);
+  const baseA = c.baseAhorro === 'sueldo' ? sueldo
+              : c.baseAhorro === 'ingresos' ? ing
+              : c.saldoInicial + ing;
   const ahorro = baseA * (c.pctAhorro/100);
   const fijosPend = db.fijos.filter(f=>f.pagadoCiclo !== c.fechaPago).reduce((s,f)=>s+f.monto,0);
   const disponible = saldo - ahorro - fijosPend;
   const dias = diasHasta(c.fechaPago);
-  return { ing, egr, saldo, ahorro, fijosPend, disponible, dias, porDia: disponible/dias };
+  return { ing, egr, sueldo, saldo, ahorro, baseA, fijosPend, disponible, dias, porDia: disponible/dias };
 }
 
 /* ---------- render ---------- */
@@ -410,7 +419,8 @@ function render(){
   document.getElementById('c-onboard').style.display =
     (!c.saldoInicial && !db.movimientos.length) ? 'block' : 'none';
 
-  document.getElementById('c-pct').textContent = c.pctAhorro;
+  const origen = { sueldo:'del sueldo', ingresos:'de los ingresos', todo:'del total' }[c.baseAhorro];
+  document.getElementById('c-klabel').textContent = `Ahorro: ${c.pctAhorro}% ${origen}`;
   document.getElementById('c-ahorro').textContent = fmt(r.ahorro);
   document.getElementById('c-fijos').textContent = fmt(r.fijosPend);
   document.getElementById('c-ing').textContent = fmt(r.ing);
@@ -506,10 +516,7 @@ let tipoActual = 'egreso', catActual = '';
 function abrirMov(tipo){
   tipoActual = tipo; catActual = '';
   document.getElementById('sm-tit').textContent = tipo === 'ingreso' ? 'Registrar ingreso' : 'Registrar egreso';
-  const pct = db.config.pctAhorro;
-  document.getElementById('sm-hint').textContent = tipo === 'ingreso'
-    ? `Se apartará el ${pct}% para ahorro automáticamente.`
-    : 'Se descuenta de tu disponible del mes.';
+  pistaMov();
   document.getElementById('sm-monto').value = '';
   document.getElementById('sm-nota').value = '';
   document.getElementById('sm-fecha').value = hoyISO();
@@ -523,19 +530,32 @@ function pickCat(el, c){
   catActual = catActual === c ? '' : c;
   document.querySelectorAll('#sm-cats .chip').forEach(b=>b.classList.remove('on'));
   if (catActual) el.classList.add('on');
+  pistaMov();
+}
+/* El ahorro solo se aparta cuando el ingreso es sueldo. */
+const ahorraCat = cat => tipoActual === 'ingreso'
+  && (db.config.baseAhorro === 'sueldo' ? cat === 'Sueldo' : true);
+
+function pistaMov(){
+  const el = document.getElementById('sm-hint');
+  if (tipoActual === 'egreso'){ el.textContent = 'Se descuenta de tu disponible del mes.'; return; }
+  el.textContent = ahorraCat(catActual)
+    ? `Se apartará el ${db.config.pctAhorro}% para ahorro.`
+    : 'Se suma completo a tu disponible del mes.';
 }
 function guardarMov(){
   const monto = numLibre(document.getElementById('sm-monto').value);
   if (monto <= 0) return toast('Ingresá un monto válido');
+  const cat = catActual;
   db.movimientos.push({
     id: uid(), tipo: tipoActual, monto,
-    categoria: catActual, nota: document.getElementById('sm-nota').value.trim(),
+    categoria: cat, nota: document.getElementById('sm-nota').value.trim(),
     fecha: document.getElementById('sm-fecha').value || hoyISO(), creado: Date.now()
   });
   save(); render(); cerrar('sh-mov');
-  toast(tipoActual === 'ingreso'
-    ? `Ingreso guardado · ahorro ${fmt(monto * db.config.pctAhorro/100)}`
-    : 'Egreso guardado');
+  toast(tipoActual === 'egreso' ? 'Egreso guardado'
+    : ahorraCat(cat) ? `Ingreso guardado · ahorro ${fmt(monto * db.config.pctAhorro/100)}`
+    : 'Ingreso guardado');
 }
 function borrarMov(id){
   const m = db.movimientos.find(x=>x.id===id); if (!m) return;

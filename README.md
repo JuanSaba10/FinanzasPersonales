@@ -26,6 +26,7 @@ También se puede usar sin publicar nada, abriendo `index.html` directamente en 
 | Fecha de mi próximo pago | Ej. 30/09 — es la fecha hasta la que se estira la plata |
 | Monto estimado del próximo pago | Opcional, para ver con cuánto arrancás el próximo ciclo |
 | Porcentaje que quiero ahorrar | 10 % por defecto, se puede cambiar cuando quieras |
+| Sobre qué se calcula el ahorro | Solo sobre el sueldo (por defecto), sobre todos los ingresos, o sobre el saldo inicial + ingresos |
 | Símbolo de moneda | `$`, `€`, `S/`, lo que corresponda |
 
 **Después, el día a día:**
@@ -41,14 +42,20 @@ También se puede usar sin publicar nada, abriendo `index.html` directamente en 
 
 ```
 saldo actual   = dinero inicial + ingresos − egresos
-ahorro         = % de ahorro × (dinero inicial + ingresos)
+ahorro         = % de ahorro × ingresos de la categoría Sueldo
 disponible     = saldo actual − ahorro − gastos fijos pendientes
 por día        = disponible ÷ días que faltan para el próximo pago
 ```
 
-El ahorro queda **apartado**: nunca aparece como plata para gastar. El porcentaje se
-puede aplicar sobre el total (inicial + ingresos) o solo sobre los ingresos nuevos,
-según se elija en Ajustes.
+El ahorro queda **apartado**: nunca aparece como plata para gastar.
+
+Por defecto **solo el sueldo genera ahorro**: si registrás un ingreso de otra categoría
+(Extra, Venta, Devolución…) queda entero disponible para gastar. En Ajustes se puede
+cambiar para que el porcentaje se aplique sobre todos los ingresos, o incluso sobre el
+saldo inicial más los ingresos.
+
+Al cerrar el ciclo, el pago cobrado se registra como **Sueldo**, así que genera ahorro
+igual que cualquier otro sueldo cargado a mano.
 
 Cuando un gasto fijo se marca como pagado deja de contarse como pendiente y pasa a
 ser un egreso real, por lo que el disponible no cambia: el dinero ya estaba reservado.
