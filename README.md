@@ -40,6 +40,8 @@ También se puede usar sin publicar nada, abriendo `index.html` directamente en 
   todos sus campos; el **✕** lo elimina, siempre pidiendo confirmación. Un gasto fijo ya
   pagado no se edita: primero hay que tocar *Deshacer*. En Inicio el listado es solo de
   lectura.
+- **Respaldo**: de vez en cuando, Ajustes → **Guardar archivo** y mandá el archivo a
+  Archivos, iCloud o Notas. Es lo que te permite recuperar todo si cambiás de teléfono.
 - Cuando cobrás, en Ajustes → **Cobré: cerrar ciclo**: suma el pago como ingreso,
   vuelve a dejar pendientes los gastos fijos, corre sus vencimientos un mes y mueve
   la fecha de cobro al mes siguiente.
@@ -68,12 +70,34 @@ ser un egreso real, por lo que el disponible no cambia: el dinero ya estaba rese
 
 ## Datos y respaldo
 
-Los datos viven en el `localStorage` del navegador, es decir, solo en ese iPhone.
-No se suben a ningún lado. En Ajustes → **Copiar datos** se copia un respaldo al
-portapapeles (guardalo en Notas) y con **Restaurar** se vuelve a cargar.
+Todo se guarda solo, en el momento: cada ingreso, egreso, gasto fijo o cambio de ajustes
+se escribe en el teléfono apenas se toca *Guardar*. No hace falta hacer nada al cerrar
+la app.
 
-Borrar el historial de Safari con "datos de sitios web" incluidos elimina la información,
-igual que desinstalar la app de la pantalla de inicio.
+Para que no se pierda nada, cada cambio se guarda **por duplicado** en el mismo
+dispositivo: en el `localStorage` y en la base `IndexedDB` del navegador. Al abrir la app
+se comparan las dos copias y, si el navegador borró una (Safari en iPhone lo hace cada
+tanto para liberar espacio), se recupera de la otra y vuelven a quedar iguales. Además la
+app le pide al navegador *almacenamiento persistente*, que es el permiso para no borrar
+estos datos por limpieza automática.
+
+Si aun así el navegador no dejara guardar —por ejemplo en una pestaña privada— aparece
+un aviso rojo arriba de la pantalla, en vez de perder los datos en silencio. En Ajustes,
+debajo de los botones de respaldo, se ve siempre cuándo fue el último guardado.
+
+En Ajustes → **Copia de seguridad**:
+
+| Botón | Qué hace |
+|---|---|
+| Guardar archivo | Genera un archivo `finanzas-AAAA-MM-DD.json`; en el iPhone abre *Compartir* para mandarlo a Archivos, iCloud o Notas |
+| Abrir archivo | Restaura desde uno de esos archivos |
+| Copiar datos | Copia el respaldo al portapapeles |
+| Pegar respaldo | Restaura desde el texto copiado |
+
+Los datos siguen viviendo solo en ese dispositivo, no se suben a ningún lado. Guardar el
+archivo de respaldo de vez en cuando es lo que permite pasar todo a otro teléfono, y es
+la única forma de recuperarlo si se borra el historial de Safari con "datos de sitios web"
+incluidos o se desinstala la app de la pantalla de inicio.
 
 ## Archivos
 

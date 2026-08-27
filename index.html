@@ -26,15 +26,21 @@
     --line:rgba(255,255,255,.10); --accent:#6c8bff; --ok:#3ecf7d; --bad:#ff6b70; --warn:#ffc457;
     --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);
     --tabbg:rgba(14,19,34,.85);
-  }}
+  }
 }
 :root[data-theme="dark"]{
     --bg:#080b14; --bg2:#0e1322; --card:#131a2c; --text:#eef1f8; --muted:#94a0bb;
     --line:rgba(255,255,255,.10); --accent:#6c8bff; --ok:#3ecf7d; --bad:#ff6b70; --warn:#ffc457;
     --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);
     --tabbg:rgba(14,19,34,.85);
-  }}
+}
 
+.aviso{
+  background:var(--bad); color:#fff; font-size:13px; line-height:1.35; font-weight:500;
+  padding:calc(env(safe-area-inset-top) + 10px) 16px 10px; text-align:center;
+}
+.aviso[hidden]{display:none}
+.aviso b{font-weight:700}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
 body{
@@ -146,6 +152,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 </style>
 </head>
 <body>
+<div class="aviso" id="aviso-guardado" hidden>
+  ⚠ Este navegador no está guardando los datos (¿navegación privada?). Guardá el archivo de
+  respaldo desde <b>Ajustes → Copia de seguridad</b> antes de cerrar la app.
+</div>
 <div class="wrap">
   <header class="top">
     <h1 id="title">Disponible del mes</h1>
@@ -248,10 +258,16 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
     <h2>Copia de seguridad</h2>
     <div class="card">
       <div class="two">
-        <button class="btn-ghost btn-sm" onclick="copiarDatos()">Copiar datos</button>
-        <button class="btn-ghost btn-sm" onclick="abrirRestaurar()">Restaurar</button>
+        <button class="btn-ghost btn-sm" onclick="descargarRespaldo()">Guardar archivo</button>
+        <button class="btn-ghost btn-sm" onclick="document.getElementById('arch-rest').click()">Abrir archivo</button>
       </div>
-      <div class="hint">Los datos se guardan solo en este iPhone. Copiá el respaldo de vez en cuando y guardalo en Notas.</div>
+      <div class="two" style="margin-top:10px">
+        <button class="btn-ghost btn-sm" onclick="copiarDatos()">Copiar datos</button>
+        <button class="btn-ghost btn-sm" onclick="abrirRestaurar()">Pegar respaldo</button>
+      </div>
+      <input type="file" id="arch-rest" accept="application/json,.json,.txt" hidden onchange="restaurarArchivo(this)">
+      <div class="hint" id="est-guardado">Los datos se guardan solos en este dispositivo cada vez que registrás algo.</div>
+      <div class="hint">Los datos viven solo en este dispositivo. Guardá el archivo de respaldo de vez en cuando (en Archivos, iCloud o Notas) por si cambiás de teléfono o el navegador limpia sus datos.</div>
     </div>
 
     <h2>Ciclo</h2>
@@ -322,7 +338,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
     <div class="handle"></div>
     <button class="close" onclick="cerrar('sh-rest')">✕</button>
     <h3>Restaurar copia</h3>
-    <div class="hint">Pegá acá el respaldo que copiaste antes. Reemplaza todos los datos actuales.</div>
+    <div class="hint">Pegá acá el respaldo que copiaste antes. Reemplaza todos los datos actuales. Si tenés el archivo de respaldo, usá <b>Abrir archivo</b> en su lugar.</div>
     <textarea id="sr-txt" rows="7" style="margin-top:10px;font-size:12px" placeholder='{"config":…}'></textarea>
     <div class="actions" style="grid-template-columns:1fr;margin-top:14px">
       <button onclick="restaurar()">Restaurar</button>
@@ -348,7 +364,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 
 <script>
 /* ---------- almacenamiento ---------- */
+/* Los datos se guardan por duplicado: localStorage + IndexedDB.
+   Si el navegador borra uno de los dos (iOS lo hace con cierta frecuencia),
+   al abrir la app se recupera del otro y se vuelven a sincronizar. */
 const KEY = 'finanzas.v1';
+const KEY_BAK = 'finanzas.v1.bak';
+const IDB_NOMBRE = 'finanzas', IDB_STORE = 'estado', IDB_CLAVE = 'db';
 const hoyISO = () => new Date().toLocaleDateString('sv-SE');
 
 function finDeMesSiguiente(){
@@ -361,27 +382,202 @@ function finDeMesSiguiente(){
 
 const base = () => ({
   config:{ saldoInicial:0, fechaPago:finDeMesSiguiente(), pctAhorro:10, baseAhorro:'sueldo', proxPago:0, vAhorro:2, moneda:'$' },
-  movimientos:[], fijos:[]
+  movimientos:[], fijos:[], actualizado:0
 });
 
-let db;
-try { db = JSON.parse(localStorage.getItem(KEY)) || base(); } catch(e){ db = base(); }
-const guardado = db.config || {};
-db.config = Object.assign(base().config, guardado);
-db.movimientos = db.movimientos || []; db.fijos = db.fijos || [];
-/* Antes el ahorro salía de todo el dinero; ahora sale solo del sueldo. */
-if (guardado.vAhorro !== 2){ db.config.baseAhorro = 'sueldo'; db.config.vAhorro = 2; guardar(); }
-/* El día de pago pasó a ser una fecha completa. */
-if (db.fijos.some(f => f.vence === undefined)){
-  db.fijos.forEach(f => {
-    if (f.vence === undefined) f.vence = f.dia ? fechaDelCiclo(f.dia) : null;
-    delete f.dia;
-  });
-  guardar();
+/* --- lectura/escritura tolerante a fallos --- */
+function lsLeer(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function lsEscribir(k, v){
+  try{ localStorage.setItem(k, v); return localStorage.getItem(k) === v; }catch(e){ return false; }
+}
+function jparse(txt){
+  if (!txt) return null;
+  try{ const d = JSON.parse(txt); return (d && typeof d === 'object' && !Array.isArray(d)) ? d : null; }catch(e){ return null; }
+}
+function normalizar(d){
+  const n = base();
+  if (!d) return n;
+  n.config = Object.assign(n.config, d.config || {});
+  n.movimientos = Array.isArray(d.movimientos) ? d.movimientos : [];
+  n.fijos = Array.isArray(d.fijos) ? d.fijos : [];
+  n.actualizado = Number(d.actualizado) || 0;
+  return n;
+}
+const sinDatos = d => !d || (!d.movimientos.length && !d.fijos.length && !d.config.saldoInicial && !d.config.proxPago);
+/* Ante dos copias, gana la que tiene datos; si ambas tienen, la más reciente. */
+function mejorCopia(a, b){
+  if (!a) return b; if (!b) return a;
+  const va = sinDatos(a), vb = sinDatos(b);
+  if (va !== vb) return va ? b : a;
+  if ((a.actualizado || 0) !== (b.actualizado || 0)) return (a.actualizado || 0) > (b.actualizado || 0) ? a : b;
+  return (a.movimientos.length + a.fijos.length) >= (b.movimientos.length + b.fijos.length) ? a : b;
 }
 
-function guardar(){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){ toast('No se pudo guardar'); } }
+/* --- IndexedDB (segunda copia, sobrevive mejor en iPhone) --- */
+let idbConn = null;
+function idb(){
+  if (idbConn) return idbConn;
+  idbConn = new Promise(res => {
+    let req;
+    try{ req = indexedDB.open(IDB_NOMBRE, 1); }catch(e){ return res(null); }
+    req.onupgradeneeded = () => { try{ req.result.createObjectStore(IDB_STORE); }catch(e){} };
+    req.onsuccess = () => res(req.result);
+    req.onerror = req.onblocked = () => res(null);
+    setTimeout(() => res(null), 4000); // Safari a veces no contesta nunca
+  });
+  return idbConn;
+}
+function idbLeer(){
+  return idb().then(cn => cn && new Promise(res => {
+    try{
+      const r = cn.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).get(IDB_CLAVE);
+      r.onsuccess = () => res(r.result || null);
+      r.onerror = () => res(null);
+    }catch(e){ res(null); }
+  })).catch(() => null);
+}
+function idbEscribir(txt){
+  return idb().then(cn => cn && new Promise(res => {
+    try{
+      const tx = cn.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(txt, IDB_CLAVE);
+      tx.oncomplete = () => res(true);
+      tx.onerror = tx.onabort = () => res(false);
+    }catch(e){ res(false); }
+  })).catch(() => false);
+}
+function idbBorrar(){
+  return idb().then(cn => cn && new Promise(res => {
+    try{
+      const tx = cn.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(IDB_CLAVE);
+      tx.oncomplete = tx.onerror = tx.onabort = () => res(true);
+    }catch(e){ res(true); }
+  })).catch(() => true);
+}
+
+/* --- estado inicial: se lee lo que haya en localStorage y luego, ya en
+       marcha, se compara contra IndexedDB por si esa copia es mejor --- */
+const crudoInicial = jparse(lsLeer(KEY));
+let db = normalizar(crudoInicial);
+
+/* Migraciones de versiones anteriores. */
+function migrar(crudo){
+  let cambio = false;
+  /* Antes el ahorro salía de todo el dinero; ahora sale solo del sueldo. */
+  if (crudo && crudo.config && crudo.config.vAhorro !== 2){
+    db.config.baseAhorro = 'sueldo'; db.config.vAhorro = 2; cambio = true;
+  }
+  /* El día de pago pasó a ser una fecha completa. */
+  if (db.fijos.some(f => f.vence === undefined)){
+    db.fijos.forEach(f => {
+      if (f.vence === undefined) f.vence = f.dia ? fechaDelCiclo(f.dia) : null;
+      delete f.dia;
+    });
+    cambio = true;
+  }
+  return cambio;
+}
+migrar(crudoInicial);
+
+/* --- guardado --- */
+const almacen = { local:null, idb:null, ultimo:0 };
+/* Hasta terminar la recuperación no se pisa nada con un estado vacío. */
+let recuperado = false, escrituraEnSesion = false;
+
+/* Suma a "destino" los registros de "origen" que no estén ya (por id). */
+function fusionar(destino, origen){
+  const ids = new Set(destino.movimientos.map(m => m.id));
+  origen.movimientos.forEach(m => { if (!ids.has(m.id)) destino.movimientos.push(m); });
+  const fids = new Set(destino.fijos.map(f => f.id));
+  origen.fijos.forEach(f => { if (!fids.has(f.id)) destino.fijos.push(f); });
+  return destino;
+}
+
+function guardar(){
+  if (!recuperado && sinDatos(db)) return;
+  escrituraEnSesion = true;
+  db.actualizado = Date.now();
+  const txt = JSON.stringify(db);
+  almacen.local = lsEscribir(KEY, txt);
+  if (almacen.local && !sinDatos(db)) lsEscribir(KEY_BAK, txt);
+  almacen.ultimo = db.actualizado;
+  pintarAlmacen();
+  idbEscribir(txt).then(ok => { almacen.idb = !!ok; pintarAlmacen(); });
+}
 const save = guardar;
+const guardadoOk = () => almacen.local === true || almacen.idb === true;
+
+function haceRato(ts){
+  if (!ts) return '';
+  const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (s < 60) return 'recién';
+  if (s < 3600) return 'hace ' + Math.round(s / 60) + ' min';
+  if (s < 86400) return 'hace ' + Math.round(s / 3600) + ' h';
+  return 'el ' + new Date(ts).toLocaleDateString('es-AR', { day:'numeric', month:'short' });
+}
+function pintarAlmacen(){
+  const aviso = document.getElementById('aviso-guardado');
+  const linea = document.getElementById('est-guardado');
+  const falla = almacen.local === false && almacen.idb === false;
+  if (aviso) aviso.hidden = !falla;
+  if (!linea) return;
+  if (falla){
+    linea.textContent = '⚠ Este navegador no está guardando los datos. Descargá el respaldo antes de cerrar.';
+  } else if (almacen.ultimo){
+    const donde = almacen.local && almacen.idb === true ? 'por duplicado en este dispositivo'
+                : almacen.idb === true ? 'en la base local del dispositivo'
+                : 'en este dispositivo';
+    linea.textContent = 'Guardado ' + donde + ' · ' + haceRato(almacen.ultimo) + '.';
+  } else {
+    linea.textContent = 'Los datos se guardan solos en este dispositivo cada vez que registrás algo.';
+  }
+}
+
+/* Le pide al navegador que no borre los datos para hacer lugar. */
+function pedirPersistencia(){
+  try{
+    if (!navigator.storage || !navigator.storage.persist) return;
+    navigator.storage.persisted().then(ya => { if (!ya) navigator.storage.persist().catch(()=>{}); }).catch(()=>{});
+  }catch(e){}
+}
+
+/* Al arrancar: busca la mejor copia entre localStorage, IndexedDB y el
+   respaldo de emergencia, y deja las tres sincronizadas. */
+function recuperar(){
+  return idbLeer().then(txt => {
+    const crudoIdb = jparse(txt);
+    let elegida = mejorCopia(db, crudoIdb ? normalizar(crudoIdb) : null);
+    let crudo = elegida === db ? crudoInicial : crudoIdb;
+    if (sinDatos(elegida)){
+      const crudoBak = jparse(lsLeer(KEY_BAK));
+      const bak = crudoBak ? normalizar(crudoBak) : null;
+      if (bak && !sinDatos(bak)){ elegida = bak; crudo = crudoBak; }
+    }
+    const recuperada = elegida !== db;
+    /* Si el usuario ya cargó algo mientras se leía la otra copia, no se pierde. */
+    if (recuperada && escrituraEnSesion) fusionar(elegida, db);
+    if (recuperada){ db = elegida; migrar(crudo); }
+    recuperado = true;
+    guardar();               // deja localStorage e IndexedDB con lo mismo
+    pedirPersistencia();
+    if (recuperada){ cargarAjustes(); render(); toast('Datos recuperados'); }
+  }).catch(() => { recuperado = true; });
+}
+
+/* Si el navegador vació el almacenamiento mientras la app estaba en segundo
+   plano, se vuelve a escribir lo que sigue en memoria. */
+function revalidar(){
+  if (sinDatos(db)) return;
+  const enDisco = normalizar(jparse(lsLeer(KEY)));
+  if (sinDatos(enDisco) || (enDisco.actualizado || 0) < (db.actualizado || 0)) guardar();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') revalidar(); else guardar();
+});
+window.addEventListener('pagehide', guardar);
+window.addEventListener('beforeunload', guardar);
+
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 
 /* ---------- utilidades ---------- */
@@ -788,20 +984,62 @@ function copiarDatos(){
     ta.remove();
   }
 }
+function nombreRespaldo(){ return 'finanzas-' + hoyISO() + '.json'; }
+/* Respaldo como archivo: en el iPhone abre "Compartir" para mandarlo a
+   Archivos, iCloud o Notas; en escritorio lo descarga. */
+function descargarRespaldo(){
+  const txt = JSON.stringify(db, null, 2);
+  const nombre = nombreRespaldo();
+  try{
+    const archivo = new File([txt], nombre, { type:'application/json' });
+    if (navigator.canShare && navigator.canShare({ files:[archivo] })){
+      navigator.share({ files:[archivo], title:'Respaldo Mis Finanzas' })
+        .then(() => toast('Respaldo guardado'))
+        .catch(() => {});
+      return;
+    }
+  }catch(e){}
+  try{
+    const url = URL.createObjectURL(new Blob([txt], { type:'application/json' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = nombre;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast('Respaldo descargado');
+  }catch(e){ copiarDatos(); }
+}
+function restaurarArchivo(input){
+  const f = input.files && input.files[0];
+  input.value = '';
+  if (!f) return;
+  const lector = new FileReader();
+  lector.onload = () => { if (aplicarRespaldo(lector.result)) toast('Datos restaurados'); };
+  lector.onerror = () => toast('No se pudo leer el archivo');
+  lector.readAsText(f);
+}
+function aplicarRespaldo(txt){
+  const d = jparse(txt);
+  if (!d || !Array.isArray(d.movimientos)){ toast('No es un respaldo válido'); return false; }
+  db = normalizar(d); migrar(d);
+  recuperado = true;
+  guardar(); render(); cargarAjustes();
+  return true;
+}
 function abrirRestaurar(){ document.getElementById('sr-txt').value = ''; abrir('sh-rest'); }
 function restaurar(){
-  try{
-    const d = JSON.parse(document.getElementById('sr-txt').value);
-    if (!d || typeof d !== 'object' || !Array.isArray(d.movimientos)) throw 0;
-    db = { config: Object.assign(base().config, d.config||{}), movimientos: d.movimientos, fijos: d.fijos||[] };
-    save(); render(); cerrar('sh-rest'); cargarAjustes(); toast('Datos restaurados');
-  }catch(e){ toast('El texto no es un respaldo válido'); }
+  if (aplicarRespaldo(document.getElementById('sr-txt').value)){
+    cerrar('sh-rest'); toast('Datos restaurados');
+  }
 }
 function borrarTodo(){
   preguntar('¿Borrar todos los datos?',
     'Se borran los movimientos, los gastos fijos y los ajustes. No se puede deshacer.',
     'Borrar todo', () => {
-      db = base(); guardar(); render(); cargarAjustes(); toast('Todo borrado');
+      db = base();
+      recuperado = true;
+      try{ localStorage.removeItem(KEY_BAK); }catch(e){}
+      idbBorrar();
+      guardar(); render(); cargarAjustes(); toast('Todo borrado');
     });
 }
 
@@ -812,6 +1050,9 @@ document.addEventListener('keydown', e => {
 /* ---------- arranque ---------- */
 cargarAjustes();
 render();
+pintarAlmacen();
+recuperar();
+setInterval(pintarAlmacen, 60000);
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', ()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
