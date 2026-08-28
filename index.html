@@ -264,6 +264,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
       </div>
       <input type="file" id="arch-rest" accept="application/json,.json,.txt" hidden onchange="restaurarArchivo(this)">
       <div class="hint" id="est-guardado">Los datos se guardan solos en este dispositivo cada vez que registrás algo.</div>
+      <div class="hint" id="est-origen"></div>
       <div class="hint">Los datos viven solo en este dispositivo. Guardá el archivo de respaldo de vez en cuando (en Archivos, iCloud o Notas) por si cambiás de teléfono o el navegador limpia sus datos.</div>
     </div>
 
@@ -515,6 +516,15 @@ function haceRato(ts){
   if (s < 3600) return 'hace ' + Math.round(s / 60) + ' min';
   if (s < 86400) return 'hace ' + Math.round(s / 3600) + ' h';
   return 'el ' + new Date(ts).toLocaleDateString('es-AR', { day:'numeric', month:'short' });
+}
+/* Muestra desde dónde se está abriendo la app: es lo primero que hay que
+   mirar cuando "no guarda", porque un archivo suelto nunca conserva nada. */
+function pintarOrigen(){
+  const el = document.getElementById('est-origen');
+  if (!el) return;
+  const modoApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  el.textContent = 'Abierta desde: ' + (archivoLocal ? 'un archivo del dispositivo (no guarda)' : location.origin)
+    + (modoApp ? ' · instalada en la pantalla de inicio' : ' · desde el navegador');
 }
 function pintarAlmacen(){
   const aviso = document.getElementById('aviso-guardado');
@@ -1061,6 +1071,7 @@ document.addEventListener('keydown', e => {
 cargarAjustes();
 render();
 pintarAlmacen();
+pintarOrigen();
 recuperar();
 setInterval(pintarAlmacen, 60000);
 if ('serviceWorker' in navigator) {
