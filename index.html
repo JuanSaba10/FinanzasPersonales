@@ -152,10 +152,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 </style>
 </head>
 <body>
-<div class="aviso" id="aviso-guardado" hidden>
-  ⚠ Este navegador no está guardando los datos (¿navegación privada?). Guardá el archivo de
-  respaldo desde <b>Ajustes → Copia de seguridad</b> antes de cerrar la app.
-</div>
+<div class="aviso" id="aviso-guardado" hidden></div>
 <div class="wrap">
   <header class="top">
     <h1 id="title">Disponible del mes</h1>
@@ -482,6 +479,9 @@ migrar(crudoInicial);
 
 /* --- guardado --- */
 const almacen = { local:null, idb:null, ultimo:0 };
+/* Abierta como archivo suelto (file://): iOS y Safari no conservan nada ahí. */
+const archivoLocal = location.protocol === 'file:';
+
 /* Hasta terminar la recuperación no se pisa nada con un estado vacío. */
 let recuperado = false, escrituraEnSesion = false;
 
@@ -520,9 +520,19 @@ function pintarAlmacen(){
   const aviso = document.getElementById('aviso-guardado');
   const linea = document.getElementById('est-guardado');
   const falla = almacen.local === false && almacen.idb === false;
-  if (aviso) aviso.hidden = !falla;
+  if (aviso){
+    aviso.hidden = !(archivoLocal || falla);
+    aviso.innerHTML = archivoLocal
+      ? '⚠ Estás abriendo la app como <b>archivo suelto</b>, y así el navegador borra todo al cerrarla. ' +
+        'Hay que abrirla desde una dirección <b>https://</b> para que guarde de verdad.'
+      : '⚠ Este navegador no está guardando los datos (¿navegación privada?). Guardá el archivo de ' +
+        'respaldo desde <b>Ajustes → Copia de seguridad</b> antes de cerrar la app.';
+  }
   if (!linea) return;
-  if (falla){
+  if (archivoLocal){
+    linea.textContent = '⚠ Abierta como archivo local (' + location.protocol + '): el navegador NO conserva ' +
+      'los datos al cerrar. Abrila desde una dirección https:// e instalala desde ahí.';
+  } else if (falla){
     linea.textContent = '⚠ Este navegador no está guardando los datos. Descargá el respaldo antes de cerrar.';
   } else if (almacen.ultimo){
     const donde = almacen.local && almacen.idb === true ? 'por duplicado en este dispositivo'

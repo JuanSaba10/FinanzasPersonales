@@ -14,7 +14,10 @@ No necesita servidor, cuenta ni conexión: todo se guarda en el propio teléfono
 3. Tocar el botón **Compartir** (el cuadrito con la flecha) → **Agregar a pantalla de inicio**.
 4. Listo: queda como una app más, se abre a pantalla completa y funciona sin internet.
 
-También se puede usar sin publicar nada, abriendo `index.html` directamente en cualquier navegador.
+> **Importante:** hay que publicarla en Pages (o en cualquier dirección `https://`). Si se abre
+> el `index.html` como archivo suelto desde el teléfono, el navegador **no conserva los datos**:
+> se borra todo al cerrar la app. En ese caso la app lo avisa con una franja roja arriba.
+> Abrir el archivo directamente sirve solo para probar la interfaz en una computadora.
 
 ## Cómo se usa
 
