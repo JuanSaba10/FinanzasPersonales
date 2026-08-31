@@ -1,0 +1,85 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Manrope:wght@400;500;600;700&display=swap">
+  <style>
+    body { margin: 0; font-family: 'Manrope', 'Avenir Next', 'Segoe UI', sans-serif; }
+    a { color: #FF6B35; } a:hover { color: #12304F; }
+  </style>
+</helmet>
+<div style="width: 900px; height: 700px; background: #FBF6EC; padding: 56px; box-sizing: border-box; display: flex; flex-direction: column; gap: 40px;">
+
+  <div style="display: flex; flex-direction: column; gap: 8px;">
+    <div style="font-family: 'Manrope', 'Avenir Next', 'Segoe UI', sans-serif; font-weight: 600; font-size: 12px; letter-spacing: 0.28em; text-transform: uppercase; color: #8A9AA8;">Paleta</div>
+    <div style="font-family: 'Archivo', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-weight: 700; font-size: 30px; color: #12304F; letter-spacing: -0.01em;">Cinco colores, sin excepciones</div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px;">
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <div style="height: 132px; background: #12304F; border-radius: 10px;"></div>
+      <div style="display: flex; flex-direction: column; gap: 3px;">
+        <div style="font-weight: 700; font-size: 14px; color: #1A1A18;">Azul Tinta</div>
+        <div style="font-size: 12px; color: #12304F; font-weight: 600; letter-spacing: 0.04em;">#12304F</div>
+        <div style="font-size: 11px; color: #7C8B98; line-height: 1.45;">Color principal. Fondos, isotipo, titulares.</div>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <div style="height: 132px; background: #FF6B35; border-radius: 10px;"></div>
+      <div style="display: flex; flex-direction: column; gap: 3px;">
+        <div style="font-weight: 700; font-size: 14px; color: #1A1A18;">Naranja Envío</div>
+        <div style="font-size: 12px; color: #12304F; font-weight: 600; letter-spacing: 0.04em;">#FF6B35</div>
+        <div style="font-size: 11px; color: #7C8B98; line-height: 1.45;">Acento. Precios, botones, la flecha.</div>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <div style="height: 132px; background: #FBF6EC; border-radius: 10px; border: 1px solid #E0D8C8;"></div>
+      <div style="display: flex; flex-direction: column; gap: 3px;">
+        <div style="font-weight: 700; font-size: 14px; color: #1A1A18;">Crema Papel</div>
+        <div style="font-size: 12px; color: #12304F; font-weight: 600; letter-spacing: 0.04em;">#FBF6EC</div>
+        <div style="font-size: 11px; color: #7C8B98; line-height: 1.45;">Fondo por defecto. Nunca blanco puro.</div>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <div style="height: 132px; background: #E7DFD0; border-radius: 10px;"></div>
+      <div style="display: flex; flex-direction: column; gap: 3px;">
+        <div style="font-weight: 700; font-size: 14px; color: #1A1A18;">Arena</div>
+        <div style="font-size: 12px; color: #12304F; font-weight: 600; letter-spacing: 0.04em;">#E7DFD0</div>
+        <div style="font-size: 11px; color: #7C8B98; line-height: 1.45;">Separadores, tarjetas, bordes suaves.</div>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <div style="height: 132px; background: #1A1A18; border-radius: 10px;"></div>
+      <div style="display: flex; flex-direction: column; gap: 3px;">
+        <div style="font-weight: 700; font-size: 14px; color: #1A1A18;">Grafito</div>
+        <div style="font-size: 12px; color: #12304F; font-weight: 600; letter-spacing: 0.04em;">#1A1A18</div>
+        <div style="font-size: 11px; color: #7C8B98; line-height: 1.45;">Texto largo en fondos claros.</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="height: 1px; background: #E7DFD0;"></div>
+
+  <div style="display: flex; flex-direction: column; gap: 22px;">
+    <div style="font-family: 'Manrope', 'Avenir Next', 'Segoe UI', sans-serif; font-weight: 600; font-size: 12px; letter-spacing: 0.28em; text-transform: uppercase; color: #8A9AA8;">Tipografía</div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px;">
+      <div style="display: flex; flex-direction: column; gap: 10px;">
+        <div style="font-family: 'Archivo', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-variation-settings: 'wdth' 112; font-weight: 800; font-size: 46px; line-height: 1; color: #12304F;">Archivo 800</div>
+        <div style="font-size: 13px; color: #4A6076; line-height: 1.6;">Marca y titulares. Ancho 112, interletrado justo.<br>Alternativa gratuita si no la tienes: Helvetica Neue.</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px;">
+        <div style="font-family: 'Manrope', 'Avenir Next', 'Segoe UI', sans-serif; font-weight: 500; font-size: 34px; line-height: 1.15; color: #12304F;">Manrope 400&thinsp;/&thinsp;600</div>
+        <div style="font-size: 13px; color: #4A6076; line-height: 1.6;">Texto, precios, descripciones de producto y<br>publicaciones en redes.</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</x-dc>
+</body>
+</html>
